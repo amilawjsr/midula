@@ -196,8 +196,10 @@ app.post('/api/auth/register', async (c) => {
   const existing = await c.env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
   if (existing) return c.json({ error: 'An account with this email already exists.' }, 409);
 
-  const shouldBeAdmin = await isAdminEmail(c.env.DB, email);
-  const role = shouldBeAdmin ? 'admin' : requestedRole;
+  if (await isAdminEmail(c.env.DB, email)) {
+    return c.json({ error: 'Admin accounts must sign in with Google.' }, 403);
+  }
+  const role = requestedRole;
   const id = `usr-${crypto.randomUUID()}`;
   const pwHash = await hashPassword(password);
   const now = new Date().toISOString();
@@ -219,13 +221,15 @@ app.post('/api/auth/login', async (c) => {
     return c.json({ error: 'Enter a valid email and password.' }, 400);
   }
   const email = b.email.trim().toLowerCase();
+  if (await isAdminEmail(c.env.DB, email)) {
+    return c.json({ error: 'Admin accounts must sign in with Google.' }, 403);
+  }
   const row = await c.env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<any>();
 
   if (!row || row.is_active !== 1 || !(await verifyPassword(b.password, row.password_hash))) {
     return c.json({ error: 'Invalid email or password.' }, 401);
   }
-  const shouldBeAdmin = await isAdminEmail(c.env.DB, email);
-  const syncedRole = shouldBeAdmin ? 'admin' : row.role === 'admin' ? 'host' : row.role;
+  const syncedRole = row.role === 'admin' ? 'host' : row.role;
   const now = new Date().toISOString();
   await c.env.DB.prepare('UPDATE users SET role = ?, last_login_at = ? WHERE id = ?')
     .bind(syncedRole, now, row.id)
