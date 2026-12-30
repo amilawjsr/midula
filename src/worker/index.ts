@@ -1,9 +1,13 @@
 import { Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import {
   clearSession,
   createSession,
   getCurrentUser,
   hashPassword,
+  isAdminEmail,
+  mapUserRow,
+  PRIMARY_ADMIN_EMAIL,
   randomToken,
   verifyPassword,
   type WorkerEnv,
@@ -49,34 +53,164 @@ app.get('/api/health', async (c) => {
   return c.json({ ok: true, service: 'midula', stays: row?.stays ?? 0, timestamp: new Date().toISOString() });
 });
 
-// ================= AUTH =================
+// ================= AUTH & GOOGLE OAUTH =================
+function getOrigin(c: { env: WorkerEnv; req: { url: string } }): string {
+  return (c.env.APP_ORIGIN || new URL(c.req.url).origin).replace(/\/$/, '');
+}
+
+app.get('/api/auth/config', (c) => {
+  const origin = getOrigin(c);
+  return c.json({
+    googleEnabled: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
+    redirectUri: `${origin}/api/auth/google/callback`,
+  });
+});
+
+app.get('/api/auth/google', (c) => {
+  if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) {
+    return c.redirect('/?auth_error=google_not_configured');
+  }
+  const state = randomToken(24);
+  const isSecure = new URL(c.req.url).protocol === 'https:';
+  setCookie(c, 'midula_oauth_state', state, {
+    httpOnly: true,
+    secure: isSecure,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: 600,
+  });
+  const redirectUri = `${getOrigin(c)}/api/auth/google/callback`;
+  const params = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  });
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+app.get('/api/auth/google/callback', async (c) => {
+  if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET) {
+    return c.redirect('/?auth_error=google_not_configured');
+  }
+  const code = c.req.query('code');
+  const state = c.req.query('state');
+  const expectedState = getCookie(c, 'midula_oauth_state');
+  deleteCookie(c, 'midula_oauth_state', { path: '/' });
+
+  if (!code || !state || !expectedState || state !== expectedState) {
+    return c.redirect('/?auth_error=google_state_mismatch');
+  }
+
+  const redirectUri = `${getOrigin(c)}/api/auth/google/callback`;
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: c.env.GOOGLE_CLIENT_ID,
+      client_secret: c.env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code',
+    }),
+  });
+  if (!tokenRes.ok) {
+    return c.redirect('/?auth_error=google_token_failed');
+  }
+  const tokenJson = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenJson.access_token) {
+    return c.redirect('/?auth_error=google_token_failed');
+  }
+
+  const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+  });
+  if (!infoRes.ok) {
+    return c.redirect('/?auth_error=google_profile_failed');
+  }
+  const profile = (await infoRes.json()) as {
+    sub?: string;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+    picture?: string;
+  };
+  if (!profile.email || !profile.sub || profile.email_verified === false) {
+    return c.redirect('/?auth_error=google_unverified_email');
+  }
+
+  const email = profile.email.trim().toLowerCase();
+  const fullName = (profile.name || email.split('@')[0]).slice(0, 80);
+  const avatarUrl = profile.picture || null;
+  const shouldBeAdmin = await isAdminEmail(c.env.DB, email);
+  const now = new Date().toISOString();
+
+  const existing = await c.env.DB.prepare('SELECT id, role, is_active FROM users WHERE lower(email) = ?')
+    .bind(email)
+    .first<{ id: string; role: string; is_active: number }>();
+
+  let userId: string;
+  if (existing) {
+    if (existing.is_active !== 1) {
+      return c.redirect('/?auth_error=account_disabled');
+    }
+    userId = existing.id;
+    const nextRole = shouldBeAdmin ? 'admin' : existing.role === 'admin' ? 'host' : existing.role;
+    await c.env.DB.prepare(
+      `UPDATE users SET full_name = ?, avatar_url = COALESCE(?, avatar_url), auth_provider = 'google',
+       google_sub = ?, role = ?, last_login_at = ? WHERE id = ?`
+    )
+      .bind(fullName, avatarUrl, profile.sub, nextRole, now, userId)
+      .run();
+  } else {
+    userId = `usr-${crypto.randomUUID()}`;
+    const randomPwHash = await hashPassword(randomToken(24));
+    const role = shouldBeAdmin ? 'admin' : 'guest';
+    await c.env.DB.prepare(
+      `INSERT INTO users (id, email, password_hash, full_name, role, is_active, avatar_url, auth_provider, google_sub, preferred_currency, preferred_unit, last_login_at, created_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, 'google', ?, 'USD', 'km', ?, ?)`
+    )
+      .bind(userId, email, randomPwHash, fullName, role, avatarUrl, profile.sub, now, now)
+      .run();
+  }
+
+  await createSession(c, userId);
+  return c.redirect('/');
+});
+
 app.post('/api/auth/register', async (c) => {
   const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b) return c.json({ error: 'Invalid request body.' }, 400);
   const email = isEmail(b.email) ? b.email.trim().toLowerCase() : null;
   const password = str(b.password, 6, 100);
   const fullName = str(b.fullName, 2, 80);
-  const role = b.role === 'guest' || b.role === 'host' ? b.role : null;
+  const requestedRole = b.role === 'host' ? 'host' : 'guest';
   const phoneWhatsapp = typeof b.phoneWhatsapp === 'string' && b.phoneWhatsapp.trim() ? b.phoneWhatsapp.trim().slice(0, 25) : null;
-  if (!email || !password || !fullName || !role) {
-    return c.json({ error: 'Please provide valid name, email, password (6+ chars), and account role.' }, 400);
+  if (!email || !password || !fullName) {
+    return c.json({ error: 'Please provide valid name, email, and password (6+ chars).' }, 400);
   }
 
-  const existing = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
+  const existing = await c.env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
   if (existing) return c.json({ error: 'An account with this email already exists.' }, 409);
 
+  const shouldBeAdmin = await isAdminEmail(c.env.DB, email);
+  const role = shouldBeAdmin ? 'admin' : requestedRole;
   const id = `usr-${crypto.randomUUID()}`;
   const pwHash = await hashPassword(password);
   const now = new Date().toISOString();
   await c.env.DB.prepare(
-    `INSERT INTO users (id, email, password_hash, full_name, phone_whatsapp, role, is_active, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+    `INSERT INTO users (id, email, password_hash, full_name, phone_whatsapp, role, is_active, auth_provider, preferred_currency, preferred_unit, last_login_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 1, 'email', 'USD', 'km', ?, ?)`
   )
-    .bind(id, email, pwHash, fullName, phoneWhatsapp, role, now)
+    .bind(id, email, pwHash, fullName, phoneWhatsapp, role, now, now)
     .run();
 
   await createSession(c, id);
-  return c.json({ user: { id, email, fullName, phoneWhatsapp, role, isActive: true, createdAt: now } }, 201);
+  const userRow = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<any>();
+  return c.json({ user: mapUserRow(userRow) }, 201);
 });
 
 app.post('/api/auth/login', async (c) => {
@@ -85,27 +219,19 @@ app.post('/api/auth/login', async (c) => {
     return c.json({ error: 'Enter a valid email and password.' }, 400);
   }
   const email = b.email.trim().toLowerCase();
-  const row = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, full_name, phone_whatsapp, role, is_active, created_at FROM users WHERE email = ?'
-  )
-    .bind(email)
-    .first<any>();
+  const row = await c.env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<any>();
 
   if (!row || row.is_active !== 1 || !(await verifyPassword(b.password, row.password_hash))) {
     return c.json({ error: 'Invalid email or password.' }, 401);
   }
+  const shouldBeAdmin = await isAdminEmail(c.env.DB, email);
+  const syncedRole = shouldBeAdmin ? 'admin' : row.role === 'admin' ? 'host' : row.role;
+  const now = new Date().toISOString();
+  await c.env.DB.prepare('UPDATE users SET role = ?, last_login_at = ? WHERE id = ?')
+    .bind(syncedRole, now, row.id)
+    .run();
   await createSession(c, row.id);
-  return c.json({
-    user: {
-      id: row.id,
-      email: row.email,
-      fullName: row.full_name,
-      phoneWhatsapp: row.phone_whatsapp,
-      role: row.role,
-      isActive: true,
-      createdAt: row.created_at,
-    },
-  });
+  return c.json({ user: mapUserRow({ ...row, role: syncedRole, last_login_at: now }) });
 });
 
 app.post('/api/auth/logout', async (c) => {
@@ -116,6 +242,50 @@ app.post('/api/auth/logout', async (c) => {
 app.get('/api/auth/me', async (c) => {
   const user = await getCurrentUser(c);
   return c.json({ user });
+});
+
+app.patch('/api/user/preferences', async (c) => {
+  const user = await getCurrentUser(c);
+  if (!user) return c.json({ error: 'Please sign in first.' }, 401);
+  const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b) return c.json({ error: 'Invalid request.' }, 400);
+
+  const preferredCurrency = b.preferredCurrency === 'LKR' || b.preferredCurrency === 'USD' ? b.preferredCurrency : user.preferredCurrency;
+  const preferredUnit = b.preferredUnit === 'mi' || b.preferredUnit === 'km' ? b.preferredUnit : user.preferredUnit;
+  const fullName = str(b.fullName, 2, 80) || user.fullName;
+  const phoneWhatsapp =
+    b.phoneWhatsapp === null
+      ? null
+      : typeof b.phoneWhatsapp === 'string'
+        ? b.phoneWhatsapp.trim().slice(0, 25) || null
+        : user.phoneWhatsapp;
+
+  let lastAnchorJson: string | null | undefined = undefined;
+  if (b.lastAnchor === null) {
+    lastAnchorJson = null;
+  } else if (b.lastAnchor && typeof b.lastAnchor === 'object') {
+    const a = b.lastAnchor as Record<string, unknown>;
+    if (typeof a.lat === 'number' && typeof a.lng === 'number' && typeof a.label === 'string') {
+      lastAnchorJson = JSON.stringify({ lat: a.lat, lng: a.lng, label: a.label.slice(0, 80) });
+    }
+  }
+
+  if (lastAnchorJson !== undefined) {
+    await c.env.DB.prepare(
+      `UPDATE users SET preferred_currency = ?, preferred_unit = ?, full_name = ?, phone_whatsapp = ?, last_anchor_json = ? WHERE id = ?`
+    )
+      .bind(preferredCurrency, preferredUnit, fullName, phoneWhatsapp, lastAnchorJson, user.id)
+      .run();
+  } else {
+    await c.env.DB.prepare(
+      `UPDATE users SET preferred_currency = ?, preferred_unit = ?, full_name = ?, phone_whatsapp = ? WHERE id = ?`
+    )
+      .bind(preferredCurrency, preferredUnit, fullName, phoneWhatsapp, user.id)
+      .run();
+  }
+
+  const updated = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first<any>();
+  return c.json({ user: mapUserRow(updated) });
 });
 
 // ================= DISCOVERY & SEARCH =================
@@ -399,7 +569,7 @@ app.delete('/api/saved/:propertyId', async (c) => {
 // ================= HOST STUDIO & PHOTOS =================
 app.get('/api/host/dashboard', async (c) => {
   const user = await getCurrentUser(c);
-  if (!user || (user.role !== 'host' && user.role !== 'admin')) return c.json({ error: 'Host account required.' }, 403);
+  if (!user) return c.json({ error: 'Please sign in first.' }, 401);
   const propRows = await c.env.DB.prepare(
     `SELECT p.*, u.full_name AS host_name FROM properties p JOIN users u ON u.id = p.host_id WHERE p.host_id = ? ORDER BY p.created_at DESC`
   )
@@ -419,7 +589,7 @@ app.get('/api/host/dashboard', async (c) => {
 
 app.post('/api/host/properties', async (c) => {
   const user = await getCurrentUser(c);
-  if (!user || (user.role !== 'host' && user.role !== 'admin')) return c.json({ error: 'Sign in as a Host to list.' }, 403);
+  if (!user) return c.json({ error: 'Please sign in to list a homestay.' }, 401);
   const b = (await c.req.json().catch(() => null)) as Record<string, any> | null;
   const title = str(b?.title, 3, 90);
   const stayType = VALID_STAY_TYPES.has(b?.stayType) ? (b?.stayType as StayType) : null;
@@ -559,23 +729,34 @@ app.get('/api/media/:id', async (c) => {
 });
 
 // ================= ADMIN CONTROL TOWER =================
+async function listAdminEmails(db: D1Database) {
+  const res = await db.prepare('SELECT email, added_by, created_at FROM admin_emails ORDER BY created_at ASC').all<any>();
+  return (res.results || []).map((r) => ({
+    email: r.email,
+    addedBy: r.added_by ?? null,
+    createdAt: r.created_at,
+    isPrimary: r.email.toLowerCase() === PRIMARY_ADMIN_EMAIL,
+  }));
+}
+
 app.get('/api/admin/overview', async (c) => {
   const user = await getCurrentUser(c);
   if (!user || user.role !== 'admin') return c.json({ error: 'Admin access required.' }, 403);
-  const [propsRes, revsRes, usersRes, bookingsRes, logsRes] = await Promise.all([
+  const [propsRes, revsRes, usersRes, bookingsRes, logsRes, adminEmails] = await Promise.all([
     c.env.DB.prepare(
       `SELECT p.*, u.full_name AS host_name FROM properties p JOIN users u ON u.id = p.host_id ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, p.created_at DESC`
     ).all<any>(),
     c.env.DB.prepare(
       `SELECT r.*, p.title AS property_title FROM reviews r JOIN properties p ON p.id = r.property_id ORDER BY r.created_at DESC LIMIT 40`
     ).all<any>(),
-    c.env.DB.prepare('SELECT id, email, full_name, phone_whatsapp, role, is_active, created_at FROM users ORDER BY created_at DESC LIMIT 60').all<any>(),
+    c.env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 80').all<any>(),
     c.env.DB.prepare(
       `SELECT b.*, p.title AS prop_title, p.town AS prop_town, p.whatsapp_number AS host_wa, r.name AS room_name,
               (SELECT url FROM property_photos WHERE property_id = p.id ORDER BY sort_order ASC LIMIT 1) AS prop_cover
        FROM bookings b JOIN properties p ON p.id = b.property_id JOIN rooms r ON r.id = b.room_id ORDER BY b.created_at DESC LIMIT 40`
     ).all<any>(),
     c.env.DB.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 25').all<any>(),
+    listAdminEmails(c.env.DB),
   ]);
 
   const properties = await hydrateProperties(c.env.DB, propsRes.results || []);
@@ -589,13 +770,61 @@ app.get('/api/admin/overview', async (c) => {
   return c.json({
     properties,
     reviews,
-    users: (usersRes.results || []).map((u) => ({
-      id: u.id, email: u.email, fullName: u.full_name, phoneWhatsapp: u.phone_whatsapp,
-      role: u.role, isActive: u.is_active === 1, createdAt: u.created_at,
-    })),
+    users: (usersRes.results || []).map(mapUserRow),
     bookings: (bookingsRes.results || []).map(mapBookingRow),
     auditLogs: logsRes.results || [],
+    adminEmails,
   });
+});
+
+app.get('/api/admin/admins', async (c) => {
+  const user = await getCurrentUser(c);
+  if (!user || user.role !== 'admin') return c.json({ error: 'Admin access required.' }, 403);
+  return c.json({ adminEmails: await listAdminEmails(c.env.DB) });
+});
+
+app.post('/api/admin/admins', async (c) => {
+  const user = await getCurrentUser(c);
+  if (!user || user.role !== 'admin') return c.json({ error: 'Admin access required.' }, 403);
+  const b = (await c.req.json().catch(() => null)) as { email?: string } | null;
+  const email = isEmail(b?.email) ? b.email.trim().toLowerCase() : null;
+  if (!email) return c.json({ error: 'Enter a valid Gmail or email address.' }, 400);
+
+  const now = new Date().toISOString();
+  await c.env.DB.prepare('INSERT OR IGNORE INTO admin_emails (email, added_by, created_at) VALUES (?, ?, ?)')
+    .bind(email, user.email, now)
+    .run();
+  await c.env.DB.prepare(`UPDATE users SET role = 'admin' WHERE lower(email) = ?`).bind(email).run();
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, detail_json, created_at) VALUES (?, ?, 'admin:add', 'admin_email', ?, ?, ?)`
+  )
+    .bind(`log-${crypto.randomUUID()}`, user.id, email, JSON.stringify({ addedBy: user.email }), now)
+    .run();
+
+  return c.json({ ok: true, adminEmails: await listAdminEmails(c.env.DB) }, 201);
+});
+
+app.delete('/api/admin/admins/:email', async (c) => {
+  const user = await getCurrentUser(c);
+  if (!user || user.role !== 'admin') return c.json({ error: 'Admin access required.' }, 403);
+  const targetEmail = decodeURIComponent(c.req.param('email')).trim().toLowerCase();
+  if (targetEmail === PRIMARY_ADMIN_EMAIL) {
+    return c.json({ error: 'Primary owner admin cannot be removed.' }, 400);
+  }
+  if (targetEmail === user.email.toLowerCase()) {
+    return c.json({ error: 'You cannot remove your own admin access.' }, 400);
+  }
+
+  const now = new Date().toISOString();
+  await c.env.DB.prepare('DELETE FROM admin_emails WHERE lower(email) = ?').bind(targetEmail).run();
+  await c.env.DB.prepare(`UPDATE users SET role = 'host' WHERE lower(email) = ? AND role = 'admin'`).bind(targetEmail).run();
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, detail_json, created_at) VALUES (?, ?, 'admin:remove', 'admin_email', ?, ?, ?)`
+  )
+    .bind(`log-${crypto.randomUUID()}`, user.id, targetEmail, JSON.stringify({ removedBy: user.email }), now)
+    .run();
+
+  return c.json({ ok: true, adminEmails: await listAdminEmails(c.env.DB) });
 });
 
 app.post('/api/admin/properties/:id/moderate', async (c) => {

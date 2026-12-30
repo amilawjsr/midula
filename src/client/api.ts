@@ -1,4 +1,14 @@
-import type { BookingItem, PropertySummary, ReviewItem, SearchResponse, SuggestItem, User } from '../shared/types';
+import type {
+  AdminEmailEntry,
+  AuthConfig,
+  BookingItem,
+  PropertySummary,
+  ReviewItem,
+  SearchResponse,
+  SuggestItem,
+  User,
+  UserAnchor,
+} from '../shared/types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -14,12 +24,20 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  authConfig: () => request<AuthConfig>('/api/auth/config'),
   me: () => request<{ user: User | null }>('/api/auth/me'),
   login: (email: string, password: string) =>
     request<{ user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  register: (payload: { email: string; password: string; fullName: string; phoneWhatsapp?: string; role: 'guest' | 'host' }) =>
+  register: (payload: { email: string; password: string; fullName: string; phoneWhatsapp?: string; role?: 'guest' | 'host' }) =>
     request<{ user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  updatePreferences: (payload: {
+    preferredCurrency?: 'USD' | 'LKR';
+    preferredUnit?: 'km' | 'mi';
+    lastAnchor?: UserAnchor | null;
+    fullName?: string;
+    phoneWhatsapp?: string | null;
+  }) => request<{ user: User }>('/api/user/preferences', { method: 'PATCH', body: JSON.stringify(payload) }),
 
   search: (params: Record<string, string | number | boolean | undefined>) => {
     const qs = new URLSearchParams();
@@ -90,7 +108,17 @@ export const api = {
       users: User[];
       bookings: BookingItem[];
       auditLogs: any[];
+      adminEmails: AdminEmailEntry[];
     }>('/api/admin/overview'),
+  addAdminEmail: (email: string) =>
+    request<{ ok: boolean; adminEmails: AdminEmailEntry[] }>('/api/admin/admins', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  removeAdminEmail: (email: string) =>
+    request<{ ok: boolean; adminEmails: AdminEmailEntry[] }>(`/api/admin/admins/${encodeURIComponent(email)}`, {
+      method: 'DELETE',
+    }),
   moderateProperty: (id: string, payload: { status: 'approved' | 'rejected' | 'suspended'; sltdaVerified?: boolean; isFeatured?: boolean; note?: string }) =>
     request<{ ok: boolean }>(`/api/admin/properties/${id}/moderate`, { method: 'POST', body: JSON.stringify(payload) }),
   moderateReview: (id: string, status: 'published' | 'removed') =>

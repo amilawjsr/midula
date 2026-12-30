@@ -9,6 +9,12 @@ export type StayType =
 
 export type PropertyStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
+export interface UserAnchor {
+  lat: number;
+  lng: number;
+  label: string;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -16,7 +22,26 @@ export interface User {
   phoneWhatsapp: string | null;
   role: UserRole;
   isActive: boolean;
+  avatarUrl: string | null;
+  authProvider: 'google' | 'email';
+  preferredCurrency: 'USD' | 'LKR';
+  preferredUnit: 'km' | 'mi';
+  lastAnchor: UserAnchor | null;
+  lastLoginAt: string | null;
   createdAt: string;
+}
+
+export interface AdminEmailEntry {
+  email: string;
+  addedBy: string | null;
+  createdAt: string;
+  isPrimary?: boolean;
+}
+
+export interface AuthConfig {
+  googleEnabled: boolean;
+  primaryAdminEmail: string;
+  redirectUri: string;
 }
 
 export interface RoomType {

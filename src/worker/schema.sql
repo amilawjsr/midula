@@ -8,6 +8,19 @@ CREATE TABLE IF NOT EXISTS users (
   phone_whatsapp TEXT,
   role TEXT NOT NULL CHECK (role IN ('guest', 'host', 'admin')),
   is_active INTEGER NOT NULL DEFAULT 1,
+  avatar_url TEXT,
+  auth_provider TEXT NOT NULL DEFAULT 'email',
+  google_sub TEXT,
+  preferred_currency TEXT NOT NULL DEFAULT 'USD',
+  preferred_unit TEXT NOT NULL DEFAULT 'km',
+  last_anchor_json TEXT,
+  last_login_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_emails (
+  email TEXT PRIMARY KEY,
+  added_by TEXT,
   created_at TEXT NOT NULL
 );
 
