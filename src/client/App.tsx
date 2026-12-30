@@ -38,6 +38,7 @@ import { StayInspector } from './components/StayInspector';
 import { HostStudio } from './components/HostStudio';
 import { AdminConsole } from './components/AdminConsole';
 import { AccountTripsView } from './components/AccountTripsView';
+import { AuthGate } from './components/AuthGate';
 
 type AppTab = 'explore' | 'saved' | 'trips' | 'host' | 'admin' | 'account';
 
@@ -74,10 +75,12 @@ export function App() {
   const [mobileView, setMobileView] = useState<'map' | 'list'>('map');
 
   // Auth & User data
+  const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [savedItems, setSavedItems] = useState<PropertySummary[]>([]);
   const [myBookings, setMyBookings] = useState<BookingItem[]>([]);
+  const syncedAnchorRef = useRef<string | null>(null);
 
   // Search & Discovery state
   const [query, setQuery] = useState('');
@@ -114,12 +117,29 @@ export function App() {
     window.history.replaceState({}, '', url.toString());
   }, [openStaySlug]);
 
+  // Hydrate persisted preferences from signed-in user
+  const applyUserPreferences = (u: User) => {
+    setCurrency(u.preferredCurrency);
+    setUnit(u.preferredUnit);
+    if (u.lastAnchor) {
+      syncedAnchorRef.current = `${u.lastAnchor.lat},${u.lastAnchor.lng},${u.lastAnchor.label}`;
+      setFilters((f) => ({
+        ...f,
+        anchor: u.lastAnchor,
+        radiusKm: f.radiusKm ?? 35,
+      }));
+    } else {
+      syncedAnchorRef.current = 'null';
+    }
+  };
+
   // Initial auth & user lists load
   const loadUserContext = async () => {
     try {
       const meRes = await api.me();
       setUser(meRes.user);
       if (meRes.user) {
+        applyUserPreferences(meRes.user);
         const [savedRes, bkRes] = await Promise.all([api.getSaved(), api.myBookings()]);
         setSavedIds(new Set(savedRes.savedIds));
         setSavedItems(savedRes.items);
@@ -131,12 +151,43 @@ export function App() {
       }
     } catch {
       // ignore initial auth error
+    } finally {
+      setAuthLoading(false);
     }
   };
 
   useEffect(() => {
     loadUserContext();
   }, []);
+
+  const handleToggleCurrency = () => {
+    setCurrency((prev) => {
+      const next = prev === 'USD' ? 'LKR' : 'USD';
+      if (user) {
+        api.updatePreferences({ preferredCurrency: next }).then((r) => setUser(r.user)).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const handleToggleUnit = () => {
+    setUnit((prev) => {
+      const next = prev === 'km' ? 'mi' : 'km';
+      if (user) {
+        api.updatePreferences({ preferredUnit: next }).then((r) => setUser(r.user)).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  // Persist last map anchor to user's D1 state when changed
+  useEffect(() => {
+    if (!user) return;
+    const key = filters.anchor ? `${filters.anchor.lat},${filters.anchor.lng},${filters.anchor.label}` : 'null';
+    if (key === syncedAnchorRef.current) return;
+    syncedAnchorRef.current = key;
+    api.updatePreferences({ lastAnchor: filters.anchor }).then((r) => setUser(r.user)).catch(() => {});
+  }, [filters.anchor, user?.id]);
 
   // Debounce search query
   useEffect(() => {
@@ -196,8 +247,9 @@ export function App() {
   };
 
   useEffect(() => {
+    if (!user) return;
     runSearch();
-  }, [debouncedQuery, filters]);
+  }, [debouncedQuery, filters, user?.id]);
 
   const handleLocateMe = () => {
     setLocationNotice(null);
@@ -268,15 +320,46 @@ export function App() {
     { id: 'trips', label: 'Trips', icon: <Calendar className="w-5 h-5" />, badge: myBookings.length || undefined },
     { id: 'host', label: 'Host', icon: <Home className="w-5 h-5" /> },
     ...(user?.role === 'admin' ? [{ id: 'admin' as AppTab, label: 'Admin', icon: <Shield className="w-5 h-5" /> }] : []),
-    { id: 'account', label: user ? user.fullName.split(' ')[0] : 'Sign In', icon: <UserIcon className="w-5 h-5" /> },
+    {
+      id: 'account',
+      label: user ? user.fullName.split(' ')[0] : 'Sign In',
+      icon: user?.avatarUrl ? (
+        <img src={user.avatarUrl} alt="" className="w-5 h-5 rounded-full object-cover border border-[#E06B3E]" />
+      ) : (
+        <UserIcon className="w-5 h-5" />
+      ),
+    },
   ];
 
   const shortDates = `${filters.checkIn.slice(5)} → ${filters.checkOut.slice(5)}`;
 
+  if (authLoading) {
+    return (
+      <div className="h-[100dvh] w-full flex flex-col items-center justify-center gap-4 bg-[#110E0C] text-[#F6EFE6]">
+        <BrandMark size={52} showWordmark />
+        <div className="w-8 h-8 rounded-full border-2 border-[#E06B3E] border-t-transparent animate-spin" />
+        <p className="text-sm text-[#C4B7A9]">Opening Midula…</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthGate
+        onAuthSuccess={async (u) => {
+          setUser(u);
+          applyUserPreferences(u);
+          await loadUserContext();
+          setTab('explore');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="h-[100dvh] w-full max-w-full flex flex-col lg:flex-row overflow-hidden bg-[#110E0C] text-[#F6EFE6]">
       {/* DESKTOP COMPACT LEFT RAIL */}
-      <aside className="hidden lg:flex flex-col items-center justify-between w-[74px] shrink-0 border-r border-[#362C26] bg-[#161210] py-4 px-2">
+      <aside className="hidden lg:flex flex-col items-center justify-between w-[86px] shrink-0 border-r border-[#362C26] bg-[#161210] py-4 px-2">
         <button
           type="button"
           onClick={() => {
@@ -286,7 +369,7 @@ export function App() {
           aria-label="Midula Home"
           className="hover:opacity-90 transition"
         >
-          <BrandMark size={40} showWordmark={false} />
+          <BrandMark size={44} showWordmark={false} />
         </button>
 
         <nav className="flex flex-col gap-2 w-full" aria-label="Primary navigation">
@@ -300,14 +383,14 @@ export function App() {
                   setOpenStaySlug(null);
                   setTab(n.id);
                 }}
-                className={`relative flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl text-[11px] font-semibold gap-1 transition ${
-                  active ? 'bg-[#261F1B] text-[#E06B3E]' : 'text-[#968779] hover:text-[#F6EFE6] hover:bg-[#1B1613]'
+                className={`relative flex flex-col items-center justify-center py-3 px-1.5 rounded-2xl text-xs font-semibold gap-1 transition ${
+                  active ? 'bg-[#261F1B] text-[#E06B3E]' : 'text-[#C4B7A9] hover:text-[#F6EFE6] hover:bg-[#1B1613]'
                 }`}
               >
                 {n.icon}
                 <span className="truncate max-w-full">{n.label}</span>
                 {n.badge ? (
-                  <span className="absolute top-1.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#E06B3E] text-[#110E0C] text-[10px] font-bold flex items-center justify-center tabular">
+                  <span className="absolute top-1.5 right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E06B3E] text-[#110E0C] text-[11px] font-bold flex items-center justify-center tabular">
                     {n.badge}
                   </span>
                 ) : null}
@@ -316,18 +399,18 @@ export function App() {
           })}
         </nav>
 
-        <div className="flex flex-col gap-1.5 w-full">
+        <div className="flex flex-col gap-2 w-full">
           <button
             type="button"
-            onClick={() => setCurrency((c) => (c === 'USD' ? 'LKR' : 'USD'))}
-            className="w-full py-1.5 rounded-xl bg-[#1B1613] border border-[#362C26] text-[11px] font-bold text-[#E6A94C]"
+            onClick={handleToggleCurrency}
+            className="w-full py-2 rounded-xl bg-[#1B1613] border border-[#362C26] text-xs font-bold text-[#E6A94C]"
           >
             {currency}
           </button>
           <button
             type="button"
-            onClick={() => setUnit((u) => (u === 'km' ? 'mi' : 'km'))}
-            className="w-full py-1.5 rounded-xl bg-[#1B1613] border border-[#362C26] text-[11px] font-semibold text-[#C4B7A9]"
+            onClick={handleToggleUnit}
+            className="w-full py-2 rounded-xl bg-[#1B1613] border border-[#362C26] text-xs font-semibold text-[#C4B7A9]"
           >
             {unit}
           </button>
@@ -336,8 +419,8 @@ export function App() {
 
       {/* MAIN STAGE */}
       <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-        {/* TOP HEADER (Mobile always + Desktop compact bar on Explore) */}
-        <header className="shrink-0 px-3 py-2 border-b border-[#362C26] bg-[#161210] flex items-center justify-between gap-2 min-w-0">
+        {/* TOP HEADER */}
+        <header className="shrink-0 px-3.5 py-2.5 border-b border-[#362C26] bg-[#161210] flex items-center justify-between gap-2 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -346,35 +429,35 @@ export function App() {
             }}
             className="lg:hidden shrink-0"
           >
-            <BrandMark size={30} showWordmark />
+            <BrandMark size={34} showWordmark />
           </button>
 
           <div className="hidden lg:flex items-center gap-3">
-            <span className="font-display text-xl font-semibold text-[#F6EFE6]">Midula</span>
-            <span className="text-xs text-[#968779]">Sri Lankan Homestays · 0% OTA Commission</span>
+            <span className="font-display text-2xl font-semibold text-[#F6EFE6]">Midula</span>
+            <span className="text-sm text-[#C4B7A9]">Sri Lankan Homestays · 0% OTA Commission</span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setRefineOpen(true)}
-              className="px-2.5 py-1.5 rounded-full bg-[#1B1613] border border-[#362C26] hover:border-[#E6A94C] text-[11px] font-semibold text-[#F6EFE6] tabular inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="px-3 py-2 min-h-[38px] rounded-full bg-[#1B1613] border border-[#362C26] hover:border-[#E6A94C] text-xs sm:text-sm font-semibold text-[#F6EFE6] tabular inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Calendar className="w-3.5 h-3.5 text-[#E6A94C] shrink-0" />
+              <Calendar className="w-4 h-4 text-[#E6A94C] shrink-0" />
               <span>{shortDates}</span>
-              <span className="text-[#968779]">· {filters.guests}g</span>
+              <span className="text-[#C4B7A9]">· {filters.guests}g</span>
             </button>
             <button
               type="button"
-              onClick={() => setCurrency((c) => (c === 'USD' ? 'LKR' : 'USD'))}
-              className="lg:hidden px-2 py-1.5 rounded-full bg-[#1B1613] border border-[#362C26] text-[11px] font-bold text-[#E6A94C] whitespace-nowrap shrink-0"
+              onClick={handleToggleCurrency}
+              className="lg:hidden px-2.5 py-2 min-h-[38px] rounded-full bg-[#1B1613] border border-[#362C26] text-xs font-bold text-[#E6A94C] whitespace-nowrap shrink-0"
             >
               {currency}
             </button>
             <button
               type="button"
-              onClick={() => setUnit((u) => (u === 'km' ? 'mi' : 'km'))}
-              className="lg:hidden px-2 py-1.5 rounded-full bg-[#1B1613] border border-[#362C26] text-[11px] font-semibold text-[#C4B7A9] whitespace-nowrap shrink-0"
+              onClick={handleToggleUnit}
+              className="lg:hidden px-2.5 py-2 min-h-[38px] rounded-full bg-[#1B1613] border border-[#362C26] text-xs font-semibold text-[#C4B7A9] whitespace-nowrap shrink-0"
             >
               {unit}
             </button>
@@ -409,10 +492,10 @@ export function App() {
             {/* SEARCH + RESULTS PANEL */}
             <div className="lg:w-[46%] xl:w-[44%] flex flex-col min-h-0 lg:border-r border-[#362C26] overflow-hidden shrink-0 lg:shrink">
               {/* Semantic Search Command Bar */}
-              <div className="px-3.5 pt-3 pb-2 space-y-2 shrink-0 bg-[#110E0C] relative z-20">
+              <div className="px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0 bg-[#110E0C] relative z-20">
                 <div className="relative">
-                  <div className="flex items-center gap-2 rounded-2xl px-3 py-2 bg-[#1B1613] border border-[#4F4037] focus-within:border-[#E06B3E] transition">
-                    <Search className="w-4 h-4 text-[#E06B3E] shrink-0" />
+                  <div className="flex items-center gap-2 rounded-2xl px-3.5 py-2.5 bg-[#1B1613] border border-[#4F4037] focus-within:border-[#E06B3E] transition">
+                    <Search className="w-5 h-5 text-[#E06B3E] shrink-0" />
                     <input
                       type="text"
                       value={query}
@@ -421,14 +504,14 @@ export function App() {
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Ask: misty tea hills with rice & curry under $25…"
                       aria-label="Semantic homestay search"
-                      className="flex-1 bg-transparent text-xs sm:text-sm text-[#F6EFE6] placeholder-[#968779] outline-none min-w-0"
+                      className="flex-1 bg-transparent text-base text-[#F6EFE6] placeholder-[#968779] outline-none min-w-0"
                     />
                     {query && (
                       <button
                         type="button"
                         aria-label="Clear search"
                         onClick={() => setQuery('')}
-                        className="p-1 text-[#968779] hover:text-[#F6EFE6]"
+                        className="p-1.5 text-[#C4B7A9] hover:text-[#F6EFE6]"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -436,12 +519,12 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => setRefineOpen(true)}
-                      className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#261F1B] border border-[#4F4037] hover:border-[#E6A94C] text-xs font-semibold text-[#F6EFE6] shrink-0"
+                      className="relative inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-[#261F1B] border border-[#4F4037] hover:border-[#E6A94C] text-sm font-semibold text-[#F6EFE6] shrink-0"
                     >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#E6A94C]" />
+                      <SlidersHorizontal className="w-4 h-4 text-[#E6A94C]" />
                       <span className="hidden sm:inline">Filters</span>
                       {activeFilterCount > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#E06B3E] text-[#110E0C] text-[10px] font-bold tabular">
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#E06B3E] text-[#110E0C] text-xs font-bold tabular">
                           {activeFilterCount}
                         </span>
                       )}
@@ -471,18 +554,18 @@ export function App() {
                               setQuery(sg.query);
                             }
                           }}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#261F1B] border-b border-[#362C26]/60 last:border-b-0 flex items-center gap-2.5"
+                          className="w-full text-left px-4 py-3 hover:bg-[#261F1B] border-b border-[#362C26]/60 last:border-b-0 flex items-center gap-3"
                         >
                           {sg.kind === 'hub' ? (
-                            <MapPin className="w-4 h-4 text-[#4EA674] shrink-0" />
+                            <MapPin className="w-5 h-5 text-[#4EA674] shrink-0" />
                           ) : sg.kind === 'vibe' ? (
-                            <Sparkles className="w-4 h-4 text-[#E6A94C] shrink-0" />
+                            <Sparkles className="w-5 h-5 text-[#E6A94C] shrink-0" />
                           ) : (
-                            <Home className="w-4 h-4 text-[#E06B3E] shrink-0" />
+                            <Home className="w-5 h-5 text-[#E06B3E] shrink-0" />
                           )}
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#F6EFE6] truncate">{sg.label}</div>
-                            <div className="text-[11px] text-[#968779] truncate">{sg.sublabel}</div>
+                            <div className="text-sm font-semibold text-[#F6EFE6] truncate">{sg.label}</div>
+                            <div className="text-xs text-[#C4B7A9] truncate">{sg.sublabel}</div>
                           </div>
                         </button>
                       ))}
@@ -491,18 +574,18 @@ export function App() {
                 </div>
 
                 {/* Quick Action & Vibe Strip */}
-                <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap no-scrollbar">
+                <div className="flex items-center gap-2 overflow-x-auto lg:flex-wrap no-scrollbar">
                   <button
                     type="button"
                     onClick={handleLocateMe}
                     disabled={locating}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-sm font-semibold whitespace-nowrap border transition shrink-0 ${
                       filters.anchor
                         ? 'bg-[#4EA674] border-[#4EA674] text-[#110E0C]'
                         : 'bg-[#1B1613] border-[#4EA674]/50 text-[#4EA674]'
                     }`}
                   >
-                    <Crosshair className="w-3.5 h-3.5" />
+                    <Crosshair className="w-4 h-4" />
                     {locating
                       ? 'Locating…'
                       : filters.anchor
@@ -514,7 +597,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => setFilters((f) => ({ ...f, anchor: null, radiusKm: null }))}
-                      className="px-2.5 py-1.5 rounded-full text-xs bg-[#261F1B] border border-[#362C26] text-[#C4B7A9] whitespace-nowrap shrink-0"
+                      className="px-3 py-2 min-h-[40px] rounded-full text-sm bg-[#261F1B] border border-[#362C26] text-[#C4B7A9] whitespace-nowrap shrink-0"
                     >
                       All Island ✕
                     </button>
@@ -527,10 +610,10 @@ export function App() {
                         key={v.label}
                         type="button"
                         onClick={() => setQuery(active ? '' : v.q)}
-                        className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap border transition shrink-0 ${
+                        className={`px-3.5 py-2 min-h-[40px] rounded-full text-sm whitespace-nowrap border transition shrink-0 ${
                           active
                             ? 'bg-[#E06B3E] border-[#E06B3E] text-[#110E0C] font-bold'
-                            : 'bg-[#1B1613] border-[#362C26] text-[#C4B7A9] hover:border-[#52433A]'
+                            : 'bg-[#1B1613] border-[#362C26] text-[#F6EFE6] hover:border-[#52433A]'
                         }`}
                       >
                         {v.label}
@@ -540,52 +623,52 @@ export function App() {
                 </div>
 
                 {/* Live Parsed Semantic Intent & Status Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-[#F6EFE6] tabular">
                       {loadingSearch ? 'Searching…' : `${items.length} homestay${items.length === 1 ? '' : 's'}`}
                     </span>
                     {usedVectorAi && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#E6A94C]/15 text-[#E6A94C] font-semibold">
+                      <span className="px-2 py-0.5 rounded bg-[#E6A94C]/15 text-[#E6A94C] text-xs font-semibold">
                         ✦ AI Semantic
                       </span>
                     )}
                     {parsedChips.map((chip) => (
-                      <span key={chip} className="px-2 py-0.5 rounded-full bg-[#261F1B] text-[#E6A94C] border border-[#4A3B2E]">
+                      <span key={chip} className="px-2.5 py-0.5 rounded-full bg-[#261F1B] text-[#E6A94C] text-xs border border-[#4A3B2E]">
                         {chip}
                       </span>
                     ))}
-                    {latencyMs !== null && <span className="text-[#968779] tabular hidden sm:inline">{latencyMs} ms</span>}
+                    {latencyMs !== null && <span className="text-xs text-[#968779] tabular hidden sm:inline">{latencyMs} ms</span>}
                   </div>
 
                   {/* Mobile Map vs List Toggle */}
-                  <div className="flex lg:hidden items-center bg-[#1B1613] border border-[#362C26] rounded-xl p-0.5">
+                  <div className="flex lg:hidden items-center bg-[#1B1613] border border-[#362C26] rounded-xl p-1">
                     <button
                       type="button"
                       onClick={() => setMobileView('map')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold ${
                         mobileView === 'map' ? 'bg-[#E06B3E] text-[#110E0C]' : 'text-[#C4B7A9]'
                       }`}
                     >
-                      <MapIcon className="w-3 h-3" /> Map
+                      <MapIcon className="w-4 h-4" /> Map
                     </button>
                     <button
                       type="button"
                       onClick={() => setMobileView('list')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold ${
                         mobileView === 'list' ? 'bg-[#E06B3E] text-[#110E0C]' : 'text-[#C4B7A9]'
                       }`}
                     >
-                      <LayoutGrid className="w-3 h-3" /> List
+                      <LayoutGrid className="w-4 h-4" /> List
                     </button>
                   </div>
                 </div>
 
                 {locationNotice && (
-                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#4EA674]/12 border border-[#4EA674]/35 text-[11px] text-[#4EA674]">
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#4EA674]/12 border border-[#4EA674]/35 text-xs sm:text-sm text-[#4EA674]">
                     <span>{locationNotice}</span>
                     <button type="button" onClick={() => setLocationNotice(null)} aria-label="Dismiss notice">
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
                 )}
@@ -669,22 +752,22 @@ export function App() {
                             </div>
                           </div>
 
-                          <div className="p-3 flex-1 flex flex-col justify-between gap-1.5">
+                          <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
                             <div>
-                              <h3 className="font-display text-base font-semibold text-[#F6EFE6] leading-snug truncate">
+                              <h3 className="font-display text-lg font-semibold text-[#F6EFE6] leading-snug truncate">
                                 {p.title}
                               </h3>
-                              <p className="text-[11px] text-[#968779] truncate mt-0.5">{p.addressHint}</p>
+                              <p className="text-sm text-[#C4B7A9] truncate mt-0.5">{p.addressHint}</p>
                             </div>
                             <div className="flex items-center justify-between pt-1">
-                              <span className="inline-flex items-center gap-1 text-xs font-bold tabular text-[#E6A94C]">
-                                <Star className="w-3.5 h-3.5 fill-current" />
+                              <span className="inline-flex items-center gap-1 text-sm font-bold tabular text-[#E6A94C]">
+                                <Star className="w-4 h-4 fill-current" />
                                 {p.ratingAvg > 0 ? p.ratingAvg.toFixed(2) : 'New'}
                                 <span className="text-[#968779] font-normal">({p.reviewCount})</span>
                               </span>
-                              <span className="text-sm font-bold tabular text-[#E06B3E]">
+                              <span className="text-base font-bold tabular text-[#E06B3E]">
                                 {formatMoney(p.priceLkr, currency)}
-                                <span className="text-[11px] font-normal text-[#968779]">/nt</span>
+                                <span className="text-xs font-normal text-[#C4B7A9]">/nt</span>
                               </span>
                             </div>
                           </div>
@@ -736,41 +819,41 @@ export function App() {
                 )}
               </div>
 
-              {/* MOBILE THUMB-ZONE SWIPEABLE STAY DECK (Zero Main-Page Scroll!) */}
+              {/* MOBILE THUMB-ZONE SWIPEABLE STAY DECK */}
               <div className="lg:hidden shrink-0 px-3 py-2.5 bg-[#110E0C] border-t border-[#362C26]">
                 {items.length === 0 ? (
-                  <div className="flex items-center justify-between text-xs py-2">
-                    <span className="text-[#968779]">No stays in this radius.</span>
+                  <div className="flex items-center justify-between text-sm py-2">
+                    <span className="text-[#C4B7A9]">No stays in this radius.</span>
                     <button
                       type="button"
                       onClick={() => {
                         setQuery('');
                         setFilters(makeInitialFilters());
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#E06B3E] text-[#110E0C] font-bold"
+                      className="px-3.5 py-2 rounded-xl bg-[#E06B3E] text-[#110E0C] font-bold"
                     >
                       Show All Sri Lanka
                     </button>
                   </div>
                 ) : (
-                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x">
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x">
                     {items.map((p) => {
                       const active = p.id === selectedPinId;
                       return (
                         <article
                           key={p.id}
                           onClick={() => setOpenStaySlug(p.slug)}
-                          className={`snap-start w-[280px] shrink-0 rounded-2xl border p-2 flex gap-2.5 items-center cursor-pointer transition bg-[#1B1613] ${
+                          className={`snap-start w-[305px] shrink-0 rounded-2xl border p-2.5 flex gap-3 items-center cursor-pointer transition bg-[#1B1613] ${
                             active ? 'border-[#E06B3E]' : 'border-[#362C26]'
                           }`}
                         >
                           <img
                             src={p.coverPhoto}
                             alt={p.title}
-                            className="w-20 h-20 rounded-xl object-cover shrink-0"
+                            className="w-24 h-24 rounded-xl object-cover shrink-0"
                           />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-center justify-between gap-1 text-[11px]">
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-center justify-between gap-1 text-xs">
                               <span className="text-[#C4B7A9] truncate">
                                 {p.town}
                                 {typeof p.distanceKm === 'number' ? ` · ${formatDistance(p.distanceKm, unit)}` : ''}
@@ -779,16 +862,16 @@ export function App() {
                                 ★ {p.ratingAvg > 0 ? p.ratingAvg.toFixed(1) : 'New'}
                               </span>
                             </div>
-                            <h3 className="font-display text-sm font-semibold text-[#F6EFE6] truncate">
+                            <h3 className="font-display text-base font-semibold text-[#F6EFE6] truncate">
                               {p.title}
                             </h3>
                             <div className="flex items-center justify-between pt-0.5">
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#261F1B] text-[#E6A94C] truncate max-w-[110px]">
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-[#261F1B] text-[#E6A94C] truncate max-w-[120px]">
                                 ✦ {p.matchReasons?.[0] || `${p.roomsCount} rooms`}
                               </span>
-                              <span className="text-xs font-bold tabular text-[#E06B3E]">
+                              <span className="text-sm font-bold tabular text-[#E06B3E]">
                                 {formatMoney(p.priceLkr, currency)}
-                                <span className="text-[#968779] font-normal">/nt</span>
+                                <span className="text-[#C4B7A9] text-xs font-normal">/nt</span>
                               </span>
                             </div>
                           </div>
@@ -816,11 +899,13 @@ export function App() {
             bookings={myBookings}
             savedItems={savedItems}
             currency={currency}
+            unit={unit}
+            onUserUpdated={(u) => setUser(u)}
             onAuthSuccess={async (u) => {
               setUser(u);
+              applyUserPreferences(u);
               await loadUserContext();
               if (u.role === 'admin') setTab('admin');
-              else if (u.role === 'host') setTab('host');
               else setTab('explore');
             }}
             onLogout={async () => {
@@ -829,16 +914,18 @@ export function App() {
               setSavedIds(new Set());
               setSavedItems([]);
               setMyBookings([]);
+              setOpenStaySlug(null);
               setTab('explore');
             }}
             onOpenStay={(slug) => setOpenStaySlug(slug)}
+            onOpenHost={() => setTab('host')}
             onRefreshBookings={loadUserContext}
           />
         )}
 
         {/* MOBILE PERSISTENT BOTTOM NAVIGATION */}
         <nav
-          className="lg:hidden shrink-0 border-t border-[#362C26] bg-[#161210] px-1 pt-1 safe-pb grid"
+          className="lg:hidden shrink-0 border-t border-[#362C26] bg-[#161210] px-1 pt-1.5 safe-pb grid"
           style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
           aria-label="Mobile navigation"
         >
@@ -852,14 +939,14 @@ export function App() {
                   setOpenStaySlug(null);
                   setTab(n.id);
                 }}
-                className={`relative flex flex-col items-center justify-center min-h-[48px] py-1 rounded-xl text-[11px] font-semibold gap-0.5 transition ${
-                  active ? 'text-[#E06B3E]' : 'text-[#968779]'
+                className={`relative flex flex-col items-center justify-center min-h-[54px] py-1.5 rounded-xl text-xs font-semibold gap-1 transition ${
+                  active ? 'text-[#E06B3E]' : 'text-[#C4B7A9]'
                 }`}
               >
                 {n.icon}
                 <span className="truncate max-w-full px-0.5">{n.label}</span>
                 {n.badge ? (
-                  <span className="absolute top-1 right-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#E06B3E] text-[#110E0C] text-[9px] font-bold flex items-center justify-center tabular">
+                  <span className="absolute top-1 right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E06B3E] text-[#110E0C] text-[10px] font-bold flex items-center justify-center tabular">
                     {n.badge}
                   </span>
                 ) : null}

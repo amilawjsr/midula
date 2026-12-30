@@ -222,17 +222,17 @@ export function CeylonMap({
       btn.type = 'button';
       btn.setAttribute('aria-label', `${p.title}, ${label} per night`);
       btn.style.cssText = `
-        padding: ${isSelected ? '4px 10px' : '3px 8px'};
+        padding: ${isSelected ? '6px 12px' : '5px 10px'};
         border-radius: 9999px;
-        font-size: 11px;
-        font-weight: 700;
+        font-size: 13px;
+        font-weight: 800;
         line-height: 1.15;
         font-variant-numeric: tabular-nums;
         cursor: pointer;
-        border: 1.5px solid ${isSelected ? '#F6EFE6' : '#E06B3E'};
+        border: 2px solid ${isSelected ? '#F6EFE6' : '#E06B3E'};
         background: ${isSelected ? '#E06B3E' : '#1B1613'};
         color: ${isSelected ? '#110E0C' : '#F6EFE6'};
-        box-shadow: 0 3px 12px rgba(0,0,0,0.6);
+        box-shadow: 0 4px 14px rgba(0,0,0,0.65);
         transform: ${isSelected ? 'scale(1.12)' : 'scale(1)'};
         transition: transform 140ms ease, background 140ms ease;
         z-index: ${isSelected ? '30' : '5'};

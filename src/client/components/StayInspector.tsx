@@ -338,10 +338,10 @@ export function StayInspector({
       {/* RIGHT / BOTTOM: 4-Tab Actionable Workspace */}
       <div className="flex-1 min-h-0 min-w-0 w-full max-w-full flex flex-col overflow-hidden">
         {/* Focused 4-Tab Strip */}
-        <div className="grid grid-cols-4 gap-1 p-2 border-b border-[#362C26] bg-[#161210] shrink-0 w-full min-w-0" role="tablist">
+        <div className="grid grid-cols-4 gap-1.5 p-2 border-b border-[#362C26] bg-[#161210] shrink-0 w-full min-w-0" role="tablist">
           {(
             [
-              ['book', 'Rooms & Book'],
+              ['book', 'Rooms'],
               ['overview', 'Overview'],
               ['map', 'Location'],
               ['reviews', `Reviews (${reviews.length})`],
@@ -353,7 +353,7 @@ export function StayInspector({
               role="tab"
               aria-selected={activeTab === id}
               onClick={() => setActiveTab(id)}
-              className={`py-2 px-1 rounded-xl text-xs font-semibold transition truncate ${
+              className={`py-2.5 px-1.5 min-h-[42px] rounded-xl text-sm font-semibold transition truncate ${
                 activeTab === id
                   ? 'bg-[#E06B3E] text-[#110E0C]'
                   : 'text-[#C4B7A9] hover:text-[#F6EFE6] hover:bg-[#1B1613]'
@@ -415,9 +415,9 @@ export function StayInspector({
               ) : (
                 <form onSubmit={handleConfirmBooking} className="space-y-4 w-full max-w-full min-w-0">
                   {/* Stay Period & Guest Bar */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full min-w-0">
-                    <label className="rounded-xl bg-[#1B1613] border border-[#362C26] px-2.5 py-2 flex flex-col min-w-0 overflow-hidden">
-                      <span className="text-[11px] text-[#968779]">Check-in</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full min-w-0">
+                    <label className="rounded-xl bg-[#1B1613] border border-[#362C26] px-3 py-2.5 flex flex-col min-w-0 overflow-hidden">
+                      <span className="text-xs text-[#C4B7A9]">Check-in</span>
                       <input
                         type="date"
                         value={checkIn}
@@ -428,35 +428,35 @@ export function StayInspector({
                             setCheckOut(new Date(new Date(v).getTime() + 86400000).toISOString().slice(0, 10));
                           }
                         }}
-                        className="w-full min-w-0 bg-transparent text-xs font-semibold text-[#F6EFE6] outline-none tabular"
+                        className="w-full min-w-0 bg-transparent text-sm font-semibold text-[#F6EFE6] outline-none tabular"
                       />
                     </label>
-                    <label className="rounded-xl bg-[#1B1613] border border-[#362C26] px-2.5 py-2 flex flex-col min-w-0 overflow-hidden">
-                      <span className="text-[11px] text-[#968779]">Check-out</span>
+                    <label className="rounded-xl bg-[#1B1613] border border-[#362C26] px-3 py-2.5 flex flex-col min-w-0 overflow-hidden">
+                      <span className="text-xs text-[#C4B7A9]">Check-out</span>
                       <input
                         type="date"
                         min={checkIn}
                         value={checkOut}
                         onChange={(e) => setCheckOut(e.target.value)}
-                        className="w-full min-w-0 bg-transparent text-xs font-semibold text-[#F6EFE6] outline-none tabular"
+                        className="w-full min-w-0 bg-transparent text-sm font-semibold text-[#F6EFE6] outline-none tabular"
                       />
                     </label>
-                    <div className="col-span-2 sm:col-span-1 rounded-xl bg-[#1B1613] border border-[#362C26] px-3 py-2 flex items-center justify-between">
+                    <div className="col-span-2 sm:col-span-1 rounded-xl bg-[#1B1613] border border-[#362C26] px-3 py-2.5 flex items-center justify-between">
                       <div>
-                        <div className="text-[11px] text-[#968779]">Guests</div>
-                        <div className="text-xs font-semibold tabular text-[#F6EFE6]">{guests} · {nights} nt</div>
+                        <div className="text-xs text-[#C4B7A9]">Guests</div>
+                        <div className="text-sm font-semibold tabular text-[#F6EFE6]">{guests} · {nights} nt</div>
                       </div>
-                      <div className="flex gap-1">
-                        <button type="button" onClick={() => setGuests(Math.max(1, guests - 1))} className="w-7 h-7 rounded-lg bg-[#261F1B] border border-[#362C26] font-bold">−</button>
-                        <button type="button" onClick={() => setGuests(Math.min(10, guests + 1))} className="w-7 h-7 rounded-lg bg-[#261F1B] border border-[#362C26] font-bold">+</button>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setGuests(Math.max(1, guests - 1))} className="w-9 h-9 rounded-lg bg-[#261F1B] border border-[#362C26] text-base font-bold">−</button>
+                        <button type="button" onClick={() => setGuests(Math.min(10, guests + 1))} className="w-9 h-9 rounded-lg bg-[#261F1B] border border-[#362C26] text-base font-bold">+</button>
                       </div>
                     </div>
                   </div>
 
                   {/* Selectable Room Cards */}
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-[#C4B7A9]">1. Choose Your Room</div>
-                    <div className="space-y-2">
+                  <div className="space-y-2.5">
+                    <div className="text-sm font-semibold text-[#C4B7A9]">1. Choose Your Room</div>
+                    <div className="space-y-2.5">
                       {property.rooms.map((rm) => {
                         const selected = rm.id === selectedRoom?.id;
                         const tooSmall = guests > rm.maxGuests;
@@ -467,7 +467,7 @@ export function StayInspector({
                             type="button"
                             disabled={disabled}
                             onClick={() => setSelectedRoomId(rm.id)}
-                            className={`w-full text-left rounded-2xl p-3.5 border transition flex items-start justify-between gap-3 ${
+                            className={`w-full text-left rounded-2xl p-4 border transition flex items-start justify-between gap-3 ${
                               selected
                                 ? 'bg-[#261F1B] border-[#E06B3E]'
                                 : disabled
@@ -475,18 +475,18 @@ export function StayInspector({
                                 : 'bg-[#1B1613] border-[#362C26] hover:border-[#52433A]'
                             }`}
                           >
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${selected ? 'bg-[#E06B3E] border-[#E06B3E] text-[#110E0C]' : 'border-[#52433A]'}`}>
-                                  {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex items-center gap-2.5">
+                                <span className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${selected ? 'bg-[#E06B3E] border-[#E06B3E] text-[#110E0C]' : 'border-[#52433A]'}`}>
+                                  {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                                 </span>
-                                <span className="font-semibold text-sm text-[#F6EFE6] truncate">{rm.name}</span>
+                                <span className="font-semibold text-base text-[#F6EFE6] truncate">{rm.name}</span>
                               </div>
-                              <div className="text-xs text-[#C4B7A9] flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-6">
-                                <span className="inline-flex items-center gap-1"><BedDouble className="w-3.5 h-3.5 text-[#968779]" /> {rm.bedConfig}</span>
-                                <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5 text-[#968779]" /> Max {rm.maxGuests}</span>
+                              <div className="text-sm text-[#C4B7A9] flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-7">
+                                <span className="inline-flex items-center gap-1"><BedDouble className="w-4 h-4 text-[#968779]" /> {rm.bedConfig}</span>
+                                <span className="inline-flex items-center gap-1"><Users className="w-4 h-4 text-[#968779]" /> Max {rm.maxGuests}</span>
                               </div>
-                              <div className="pl-6 text-[11px]">
+                              <div className="pl-7 text-xs font-medium">
                                 {!rm.isAvailable ? (
                                   <span className="text-[#E55B5B]">Booked for these dates</span>
                                 ) : tooSmall ? (
@@ -497,8 +497,8 @@ export function StayInspector({
                               </div>
                             </div>
                             <div className="text-right shrink-0">
-                              <div className="text-sm font-bold tabular text-[#F6EFE6]">{formatMoney(rm.priceLkr, currency)}</div>
-                              <div className="text-[11px] text-[#968779]">per night</div>
+                              <div className="text-base font-bold tabular text-[#F6EFE6]">{formatMoney(rm.priceLkr, currency)}</div>
+                              <div className="text-xs text-[#C4B7A9]">per night</div>
                             </div>
                           </button>
                         );
@@ -546,32 +546,32 @@ export function StayInspector({
                   )}
 
                   {/* Guest Contact & Transparent Price Breakdown */}
-                  <div className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-3.5 space-y-3">
-                    <div className="text-xs font-semibold text-[#C4B7A9]">3. Traveler Details &amp; Transparent Total</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-4 space-y-3.5">
+                    <div className="text-sm font-semibold text-[#C4B7A9]">3. Traveler Details &amp; Transparent Total</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
                         required
                         value={guestName}
                         onChange={(e) => setGuestName(e.target.value)}
                         placeholder="Your full name"
-                        className="px-3 py-2.5 rounded-xl bg-[#110E0C] border border-[#362C26] text-xs text-[#F6EFE6] placeholder-[#968779]"
+                        className="px-3.5 py-3 min-h-[46px] rounded-xl bg-[#110E0C] border border-[#362C26] text-base text-[#F6EFE6] placeholder-[#968779]"
                       />
                       <input
                         required
                         value={guestPhone}
                         onChange={(e) => setGuestPhone(e.target.value)}
                         placeholder="WhatsApp / Mobile (+94 or intl)"
-                        className="px-3 py-2.5 rounded-xl bg-[#110E0C] border border-[#362C26] text-xs text-[#F6EFE6] placeholder-[#968779]"
+                        className="px-3.5 py-3 min-h-[46px] rounded-xl bg-[#110E0C] border border-[#362C26] text-base text-[#F6EFE6] placeholder-[#968779]"
                       />
                     </div>
                     <input
                       value={specialRequest}
                       onChange={(e) => setSpecialRequest(e.target.value)}
                       placeholder="Optional note (arrival time, vegan food, tuk-tuk pickup…)"
-                      className="w-full px-3 py-2 rounded-xl bg-[#110E0C] border border-[#362C26] text-xs text-[#F6EFE6] placeholder-[#968779]"
+                      className="w-full px-3.5 py-3 min-h-[46px] rounded-xl bg-[#110E0C] border border-[#362C26] text-base text-[#F6EFE6] placeholder-[#968779]"
                     />
 
-                    <div className="pt-2 border-t border-[#362C26] space-y-1 text-xs">
+                    <div className="pt-2.5 border-t border-[#362C26] space-y-1.5 text-sm">
                       <div className="flex justify-between text-[#C4B7A9]">
                         <span>{selectedRoom?.name} × {nights} night{nights > 1 ? 's' : ''}</span>
                         <span className="tabular">{formatMoney(roomSubtotal, currency)}</span>
@@ -598,29 +598,29 @@ export function StayInspector({
                         <span>Midula OTA commission</span>
                         <span className="font-semibold">0% ({currency === 'LKR' ? 'LKR 0' : '$0'})</span>
                       </div>
-                      <div className="flex justify-between pt-2 border-t border-[#362C26] text-sm font-bold text-[#F6EFE6]">
+                      <div className="flex justify-between pt-2.5 border-t border-[#362C26] text-base font-bold text-[#F6EFE6]">
                         <span>Total (Pay host directly)</span>
                         <span className="tabular text-[#E6A94C]">{formatMoney(grandTotalLkr, currency)}</span>
                       </div>
                     </div>
 
-                    {bookingError && <p className="text-xs text-[#E55B5B]">{bookingError}</p>}
+                    {bookingError && <p className="text-sm text-[#E55B5B]">{bookingError}</p>}
 
-                    <div className="flex gap-2 pt-1">
+                    <div className="flex gap-2.5 pt-1">
                       <a
                         href={buildWhatsAppUrl(property.whatsappNumber, waMessage)}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3.5 py-3 rounded-xl bg-[#4EA674]/15 border border-[#4EA674]/50 text-[#4EA674] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                        className="px-4 py-3.5 min-h-[48px] rounded-xl bg-[#4EA674]/15 border border-[#4EA674]/50 text-[#4EA674] text-sm font-bold inline-flex items-center justify-center gap-1.5"
                       >
                         <MessageCircle className="w-4 h-4" /> WhatsApp
                       </a>
                       <button
                         type="submit"
                         disabled={submittingBooking || !selectedRoom?.isAvailable}
-                        className="flex-1 py-3 rounded-xl bg-[#E06B3E] hover:bg-[#EC7E52] disabled:opacity-50 text-[#110E0C] text-xs font-bold transition"
+                        className="flex-1 py-3.5 min-h-[48px] rounded-xl bg-[#E06B3E] hover:bg-[#EC7E52] disabled:opacity-50 text-[#110E0C] text-base font-bold transition"
                       >
-                        {submittingBooking ? 'Confirming…' : `Reserve Now · ${formatMoney(grandTotalLkr, currency)}`}
+                        {submittingBooking ? 'Confirming…' : `Reserve · ${formatMoney(grandTotalLkr, currency)}`}
                       </button>
                     </div>
                   </div>

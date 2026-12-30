@@ -41,8 +41,8 @@ export function BrandMark({ size = 34, showWordmark = true }: { size?: number; s
       </svg>
       {showWordmark && (
         <span className="flex flex-col leading-none whitespace-nowrap">
-          <span className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#F6EFE6]">Midula</span>
-          <span className="text-[10px] tracking-wide text-[#968779] mt-0.5">Sri Lanka</span>
+          <span className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F6EFE6]">Midula</span>
+          <span className="text-xs tracking-wide text-[#C4B7A9] mt-0.5">Sri Lanka</span>
         </span>
       )}
     </span>

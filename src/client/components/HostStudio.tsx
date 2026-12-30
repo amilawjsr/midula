@@ -71,10 +71,8 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [publishedSuccess, setPublishedSuccess] = useState<{ title: string; status: string } | null>(null);
 
-  const isHost = user && (user.role === 'host' || user.role === 'admin');
-
   const loadDashboard = async () => {
-    if (!isHost) return;
+    if (!user) return;
     setLoading(true);
     try {
       const data = await api.hostDashboard();
@@ -91,22 +89,22 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
     loadDashboard();
   }, [user?.id, user?.role]);
 
-  if (!isHost) {
+  if (!user) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto gap-4">
         <div className="w-16 h-16 rounded-2xl bg-[#1B1613] border border-[#362C26] flex items-center justify-center text-[#E06B3E]">
           <Sparkles className="w-8 h-8" />
         </div>
-        <h1 className="font-display text-2xl font-semibold text-[#F6EFE6]">List Your Sri Lankan Home in 60 Seconds</h1>
-        <p className="text-sm text-[#C4B7A9] leading-relaxed">
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#F6EFE6]">List Your Sri Lankan Home in 60 Seconds</h1>
+        <p className="text-base text-[#C4B7A9] leading-relaxed">
           Upload up to 10 photos straight from your phone, pin your location, set honest LKR room prices, and receive direct WhatsApp &amp; in-app bookings with <strong>0% commission</strong>.
         </p>
         <button
           type="button"
           onClick={onRequireHostAuth}
-          className="w-full py-3.5 rounded-2xl bg-[#E06B3E] hover:bg-[#EC7E52] text-[#110E0C] font-bold text-sm transition"
+          className="w-full py-4 rounded-2xl bg-[#E06B3E] hover:bg-[#EC7E52] text-[#110E0C] font-bold text-base transition"
         >
-          Sign In / Register as a Host
+          Sign In to List Your Homestay
         </button>
       </div>
     );
@@ -236,15 +234,15 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
     return (
       <div className="flex-1 min-h-0 flex flex-col max-w-2xl w-full mx-auto overflow-hidden">
         {/* Wizard Header */}
-        <div className="px-4 py-3 border-b border-[#362C26] flex items-center justify-between shrink-0 bg-[#161210]">
+        <div className="px-4 py-3.5 border-b border-[#362C26] flex items-center justify-between shrink-0 bg-[#161210]">
           <div>
-            <div className="text-xs font-semibold text-[#E06B3E]">60-Second Quick Listing</div>
-            <div className="text-xs text-[#968779] tabular">Step {step} of 4</div>
+            <div className="text-sm font-bold text-[#E06B3E]">60-Second Quick Listing</div>
+            <div className="text-sm text-[#C4B7A9] tabular">Step {step} of 4</div>
           </div>
           <button
             type="button"
             onClick={() => setView('dashboard')}
-            className="px-3 py-1.5 rounded-xl bg-[#261F1B] border border-[#362C26] text-xs text-[#C4B7A9]"
+            className="px-4 py-2 min-h-[42px] rounded-xl bg-[#261F1B] border border-[#362C26] text-sm font-semibold text-[#F6EFE6]"
           >
             Exit
           </button>
@@ -602,12 +600,12 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
         </div>
 
         {/* Sticky Wizard Controls */}
-        <div className="px-4 py-3 border-t border-[#362C26] bg-[#161210] flex gap-2 shrink-0">
+        <div className="px-4 py-3.5 border-t border-[#362C26] bg-[#161210] flex gap-2.5 shrink-0">
           {step > 1 && (
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
-              className="px-4 py-3 rounded-xl border border-[#362C26] text-xs font-semibold text-[#F6EFE6]"
+              className="px-5 py-3 min-h-[48px] rounded-xl border border-[#362C26] text-base font-semibold text-[#F6EFE6]"
             >
               Back
             </button>
@@ -617,7 +615,7 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
               type="button"
               disabled={!canNext}
               onClick={() => setStep((s) => s + 1)}
-              className="flex-1 py-3 rounded-xl bg-[#E06B3E] hover:bg-[#EC7E52] disabled:opacity-45 text-[#110E0C] font-bold text-xs"
+              className="flex-1 py-3 min-h-[48px] rounded-xl bg-[#E06B3E] hover:bg-[#EC7E52] disabled:opacity-45 text-[#110E0C] font-bold text-base"
             >
               Continue →
             </button>
@@ -626,7 +624,7 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
               type="button"
               disabled={!canNext || submitting}
               onClick={handlePublish}
-              className="flex-1 py-3 rounded-xl bg-[#4EA674] disabled:opacity-45 text-[#110E0C] font-bold text-xs"
+              className="flex-1 py-3 min-h-[48px] rounded-xl bg-[#4EA674] disabled:opacity-45 text-[#110E0C] font-bold text-base"
             >
               {submitting ? submitProgress || 'Publishing…' : 'Publish Homestay ✓'}
             </button>
@@ -637,11 +635,11 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
   }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-4 max-w-4xl w-full mx-auto space-y-5">
+    <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 max-w-4xl w-full mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-[#F6EFE6]">Host Studio</h1>
-          <p className="text-xs text-[#968779]">Signed in as {user.fullName} · 0% Commission Hosting</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#F6EFE6]">Host Studio</h1>
+          <p className="text-sm text-[#C4B7A9]">Signed in as {user.fullName} · 0% Commission Hosting</p>
         </div>
         <button
           type="button"
@@ -649,32 +647,32 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
             setStep(1);
             setView('wizard');
           }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E06B3E] hover:bg-[#EC7E52] text-[#110E0C] font-bold text-xs"
+          className="inline-flex items-center gap-2 px-5 py-3 min-h-[48px] rounded-2xl bg-[#E06B3E] hover:bg-[#EC7E52] text-[#110E0C] font-bold text-base"
         >
-          <Plus className="w-4 h-4" /> List New Homestay
+          <Plus className="w-5 h-5" /> List New Homestay
         </button>
       </div>
 
       {/* Host Properties */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-semibold text-[#C4B7A9]">My Homestays ({properties.length})</h2>
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[#C4B7A9]">My Homestays ({properties.length})</h2>
         {loading ? (
-          <p className="text-xs text-[#968779]">Loading your properties…</p>
+          <p className="text-sm text-[#968779]">Loading your properties…</p>
         ) : properties.length === 0 ? (
-          <div className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-6 text-center space-y-2">
-            <p className="text-sm text-[#F6EFE6]">You haven’t listed a homestay yet.</p>
-            <p className="text-xs text-[#968779]">Tap “List New Homestay” to upload up to 10 photos in under 2 minutes.</p>
+          <div className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-8 text-center space-y-2">
+            <p className="text-lg font-semibold text-[#F6EFE6]">You haven’t listed a homestay yet.</p>
+            <p className="text-sm text-[#C4B7A9]">Tap “List New Homestay” to upload up to 10 photos in under 2 minutes.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {properties.map((p) => (
-              <div key={p.id} className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-3 flex gap-3 items-center">
-                <img src={p.coverPhoto} alt="" className="w-20 h-20 rounded-xl object-cover shrink-0" />
-                <div className="min-w-0 flex-1 space-y-1">
+              <div key={p.id} className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-3.5 flex gap-3.5 items-center">
+                <img src={p.coverPhoto} alt="" className="w-24 h-24 rounded-xl object-cover shrink-0" />
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-base text-[#F6EFE6] truncate">{p.title}</span>
+                    <span className="font-display text-lg text-[#F6EFE6] truncate">{p.title}</span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase shrink-0 ${
                         p.status === 'approved'
                           ? 'bg-[#4EA674]/20 text-[#4EA674]'
                           : p.status === 'pending'
@@ -685,7 +683,7 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
                       {p.status}
                     </span>
                   </div>
-                  <div className="text-xs text-[#968779]">
+                  <div className="text-sm text-[#C4B7A9]">
                     {p.town} · {p.photos.length} photos · {formatMoney(p.priceLkr, currency)}/nt
                   </div>
                   <div className="flex items-center gap-2 pt-1">
@@ -695,13 +693,13 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
                         await api.togglePropertyAvailability(p.id, !p.isAvailable);
                         loadDashboard();
                       }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold border ${
                         p.isAvailable
                           ? 'border-[#4EA674]/50 text-[#4EA674] bg-[#4EA674]/10'
                           : 'border-[#52433A] text-[#968779] bg-[#110E0C]'
                       }`}
                     >
-                      <Power className="w-3 h-3" /> {p.isAvailable ? 'Open for Bookings' : 'Paused'}
+                      <Power className="w-3.5 h-3.5" /> {p.isAvailable ? 'Open for Bookings' : 'Paused'}
                     </button>
                   </div>
                 </div>
@@ -712,18 +710,18 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
       </section>
 
       {/* Incoming Bookings */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-semibold text-[#C4B7A9]">Incoming Guest Bookings ({bookings.length})</h2>
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-[#C4B7A9]">Incoming Guest Bookings ({bookings.length})</h2>
         {bookings.length === 0 ? (
-          <p className="text-xs text-[#968779]">No bookings received yet.</p>
+          <p className="text-sm text-[#968779]">No bookings received yet.</p>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {bookings.map((b) => (
-              <div key={b.id} className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
+              <div key={b.id} className="rounded-2xl bg-[#1B1613] border border-[#362C26] p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-[#E6A94C]">{b.bookingCode}</span>
-                    <span className="font-semibold text-[#F6EFE6]">{b.propertyTitle}</span>
+                    <span className="font-semibold text-base text-[#F6EFE6]">{b.propertyTitle}</span>
                     <span className="text-[#968779]">({b.roomName})</span>
                   </div>
                   <div className="text-[#C4B7A9]">
@@ -736,9 +734,9 @@ export function HostStudio({ user, currency, onRequireHostAuth, onListingPublish
                     href={buildWhatsAppUrl(b.guestPhone, `Ayubowan ${b.guestName}! Thank you for booking ${b.propertyTitle} (${b.bookingCode}) on Midula.`)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#4EA674] text-[#110E0C] font-bold"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#4EA674] text-[#110E0C] font-bold"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Guest
+                    <MessageCircle className="w-4 h-4" /> WhatsApp Guest
                   </a>
                 </div>
               </div>

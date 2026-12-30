@@ -9,8 +9,12 @@ export interface WorkerEnv {
   PHOTOS?: R2Bucket;
   ASSETS?: Fetcher;
   SESSION_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  APP_ORIGIN?: string;
 }
 
+export const PRIMARY_ADMIN_EMAIL = 'amilawjsrxeon@gmail.com';
 const SESSION_COOKIE = 'midula_session';
 const SESSION_DAYS = 14;
 
@@ -117,6 +121,42 @@ export async function clearSession(c: Context<{ Bindings: WorkerEnv }>): Promise
   deleteCookie(c, SESSION_COOKIE, { path: '/' });
 }
 
+export async function isAdminEmail(db: D1Database, email: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === PRIMARY_ADMIN_EMAIL) return true;
+  const row = await db.prepare('SELECT email FROM admin_emails WHERE lower(email) = ?').bind(normalized).first();
+  return Boolean(row);
+}
+
+export function mapUserRow(row: any): User {
+  let lastAnchor: User['lastAnchor'] = null;
+  if (row.last_anchor_json) {
+    try {
+      const parsed = JSON.parse(row.last_anchor_json);
+      if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number' && typeof parsed.label === 'string') {
+        lastAnchor = { lat: parsed.lat, lng: parsed.lng, label: parsed.label };
+      }
+    } catch {
+      lastAnchor = null;
+    }
+  }
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    phoneWhatsapp: row.phone_whatsapp ?? null,
+    role: row.role as UserRole,
+    isActive: row.is_active === 1,
+    avatarUrl: row.avatar_url ?? null,
+    authProvider: row.auth_provider === 'google' ? 'google' : 'email',
+    preferredCurrency: row.preferred_currency === 'LKR' ? 'LKR' : 'USD',
+    preferredUnit: row.preferred_unit === 'mi' ? 'mi' : 'km',
+    lastAnchor,
+    lastLoginAt: row.last_login_at ?? null,
+    createdAt: row.created_at,
+  };
+}
+
 export async function getCurrentUser(
   c: Context<{ Bindings: WorkerEnv }>
 ): Promise<User | null> {
@@ -124,22 +164,15 @@ export async function getCurrentUser(
   if (!rawToken) return null;
   const hashedId = await sha256Hex(rawToken);
   const row = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.full_name, u.phone_whatsapp, u.role, u.is_active, u.created_at, s.expires_at
+    `SELECT u.id, u.email, u.full_name, u.phone_whatsapp, u.role, u.is_active,
+            u.avatar_url, u.auth_provider, u.preferred_currency, u.preferred_unit,
+            u.last_anchor_json, u.last_login_at, u.created_at, s.expires_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.id = ?`
   )
     .bind(hashedId)
-    .first<{
-      id: string;
-      email: string;
-      full_name: string;
-      phone_whatsapp: string | null;
-      role: UserRole;
-      is_active: number;
-      created_at: string;
-      expires_at: string;
-    }>();
+    .first<any>();
 
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now() || row.is_active !== 1) {
@@ -147,13 +180,5 @@ export async function getCurrentUser(
     return null;
   }
 
-  return {
-    id: row.id,
-    email: row.email,
-    fullName: row.full_name,
-    phoneWhatsapp: row.phone_whatsapp,
-    role: row.role,
-    isActive: row.is_active === 1,
-    createdAt: row.created_at,
-  };
+  return mapUserRow(row);
 }
