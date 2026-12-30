@@ -592,10 +592,9 @@ export async function ensureSeeded(env: WorkerEnv, forceReindex = false): Promis
   const now = new Date().toISOString();
 
   if (!countRow || countRow.c < SEED_STAYS.length) {
-    const [guestPw, hostPw, adminPw] = await Promise.all([
+    const [guestPw, hostPw] = await Promise.all([
       hashPassword('guest1234'),
       hashPassword('host1234'),
-      hashPassword('admin1234'),
     ]);
 
     const stmts: D1PreparedStatement[] = [];
@@ -603,8 +602,13 @@ export async function ensureSeeded(env: WorkerEnv, forceReindex = false): Promis
       { id: 'user-guest-1', email: 'guest@midula.lk', hash: guestPw, name: 'Elena Traveler', phone: '+49176123456', role: 'guest' },
       { id: 'user-guest-2', email: 'liam@midula.lk', hash: guestPw, name: 'Liam Explorer', phone: '+447700900123', role: 'guest' },
       { id: 'user-host-1', email: 'host@midula.lk', hash: hostPw, name: 'Kamala & Family', phone: '+94774128890', role: 'host' },
-      { id: 'user-admin-1', email: 'admin@midula.lk', hash: adminPw, name: 'Midula Admin', phone: '+94770000001', role: 'admin' },
     ];
+
+    stmts.push(
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO admin_emails (email, added_by, created_at) VALUES ('amilawjsrxeon@gmail.com', 'system', ?)`
+      ).bind(now)
+    );
 
     for (const u of demoUsers) {
       stmts.push(

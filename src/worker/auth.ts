@@ -180,5 +180,11 @@ export async function getCurrentUser(
     return null;
   }
 
-  return mapUserRow(row);
+  const adminAllowed = row.auth_provider === 'google' && (await isAdminEmail(c.env.DB, row.email));
+  const effectiveRole: UserRole = adminAllowed ? 'admin' : row.role === 'admin' ? 'host' : (row.role as UserRole);
+  if (effectiveRole !== row.role) {
+    await c.env.DB.prepare('UPDATE users SET role = ? WHERE id = ?').bind(effectiveRole, row.id).run();
+  }
+
+  return mapUserRow({ ...row, role: effectiveRole });
 }

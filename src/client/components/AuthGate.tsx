@@ -265,20 +265,20 @@ export function AuthGate({ onAuthSuccess }: AuthGateProps) {
             </div>
           </div>
 
-          {/* Instant 1-Tap Demo Accounts */}
+          {/* Instant 1-Tap Preview Accounts (non-admin only) */}
           <div className="pt-4 border-t border-[#362C26] space-y-2.5">
             <div className="text-xs sm:text-sm text-[#968779] flex items-center gap-1.5">
               <Shield className="w-4 h-4 text-[#E6A94C]" />
-              <span>Quick 1-Tap Preview Accounts:</span>
+              <span>Quick 1-Tap Guest / Host Preview:</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleDemoLogin('guest@midula.lk', 'guest1234')}
                 className="min-h-[44px] rounded-xl bg-[#110E0C] border border-[#362C26] hover:border-[#E06B3E] text-sm text-[#F6EFE6] font-semibold"
               >
-                Traveler
+                Traveler Preview
               </button>
               <button
                 type="button"
@@ -286,17 +286,12 @@ export function AuthGate({ onAuthSuccess }: AuthGateProps) {
                 onClick={() => handleDemoLogin('host@midula.lk', 'host1234')}
                 className="min-h-[44px] rounded-xl bg-[#110E0C] border border-[#362C26] hover:border-[#E6A94C] text-sm text-[#E6A94C] font-semibold"
               >
-                Host
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemoLogin('admin@midula.lk', 'admin1234')}
-                className="min-h-[44px] rounded-xl bg-[#110E0C] border border-[#362C26] hover:border-[#4EA674] text-sm text-[#4EA674] font-semibold"
-              >
-                Admin
+                Host Preview
               </button>
             </div>
+            <p className="text-xs text-[#968779]">
+              Admin Console is restricted to authorized admin Google accounts only.
+            </p>
           </div>
         </div>
 
