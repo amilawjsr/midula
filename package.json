@@ -1,0 +1,36 @@
+{
+  "name": "midula",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "build:client": "vite build",
+    "build:worker": "esbuild src/worker/index.ts --bundle --minify --format=esm --target=es2022 --platform=neutral --conditions=workerd,worker,browser --outfile=dist/worker/index.js",
+    "build": "npm run build:client && npm run build:worker",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "wrangler types",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4.11.4",
+    "lucide-react": "^0.511.0",
+    "maplibre-gl": "^5.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.67"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@tailwindcss/vite": "^4.1.8",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.5.2",
+    "esbuild": "^0.25.5",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "wrangler": "latest"
+  }
+}

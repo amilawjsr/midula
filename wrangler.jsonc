@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "midula",
+  "main": "dist/worker/index.js",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "midula-db",
+      "database_id": "befc8dd3-b1d0-4008-a78c-f71b1542b5e8"
+    }
+  ],
+  "vectorize": [
+    {
+      "binding": "VECTORIZE",
+      "index_name": "midula-stays"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  }
+}
